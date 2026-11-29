@@ -97,8 +97,26 @@ publishing {
     publications {
         withType<MavenPublication>().configureEach {
             pom {
+                name.set("arete-gradle")
                 description.set("This repository contains the Arete Gradle Plugin.")
                 url.set("https://github.com/mictaege/arete-gradle")
+                licenses {
+                    license {
+                        name.set("The Apache License, Version 2.0")
+                        url.set("http://www.apache.org/licenses/LICENSE-2.0.txt")
+                    }
+                }
+                developers {
+                    developer {
+                        id.set("mictaege")
+                        name.set("Michael Taege")
+                        email.set("mictaege@gmail.com")
+                    }
+                }
+                scm {
+                    connection.set("scm:git:git://github.com/mictaege/arete-gradle.git")
+                    url.set("https://github.com/mictaege/arete-gradle")
+                }
             }
         }
         create<MavenPublication>("mavenJava") {
