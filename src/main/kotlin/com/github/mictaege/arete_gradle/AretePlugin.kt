@@ -16,6 +16,8 @@ class AretePlugin: Plugin<Project> {
         const val CAPTURE_STDOUT_PROPERTY = "junit.platform.output.capture.stdout"
         const val CAPTURE_STDERR_PROPERTY = "junit.platform.output.capture.stderr"
         const val CAPTURE_MAX_BUFFER_PROPERTY = "junit.platform.output.capture.maxBuffer"
+        const val MARKDOWN_DOCS_DIR_PROPERTY = "io.github.mictaege.arete_gradle.markdownDocsDir"
+        const val MARKDOWN_DOCS_MODULE_PROPERTY = "io.github.mictaege.arete_gradle.markdownDocsModule"
     }
 
     override fun apply(project: Project) {
@@ -35,6 +37,11 @@ class AretePlugin: Plugin<Project> {
                 testTask.systemProperties[CAPTURE_STDOUT_PROPERTY] = "${extension.captureStdout}"
                 testTask.systemProperties[CAPTURE_STDERR_PROPERTY] = "${extension.captureStderr}"
                 testTask.systemProperties[CAPTURE_MAX_BUFFER_PROPERTY] = "${extension.captureMaxBuffer}"
+                if (extension.markdownDocs) {
+                    val docsDir = extension.markdownDocsDir ?: File(project.rootDir, "docs/specs")
+                    testTask.systemProperties[MARKDOWN_DOCS_DIR_PROPERTY] = docsDir.absolutePath
+                    testTask.systemProperties[MARKDOWN_DOCS_MODULE_PROPERTY] = project.path
+                }
 
                 val runTimestamp = Instant.now()
                 val runId = HistoryConfig.newRunId(runTimestamp)
@@ -81,6 +88,8 @@ open class AreteExtension {
     var historyEnabled = true
     var historyMaxAge = HistoryConfig.DEFAULT_MAX_AGE
     var historyDir: File? = null
+    var markdownDocs = false
+    var markdownDocsDir: File? = null
 }
 
 private fun historyBaseDirectory(project: Project, extension: AreteExtension): File {
