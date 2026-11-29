@@ -140,6 +140,30 @@ point it at persistent storage and restore/save that directory between builds. E
 project uses a separate subdirectory. Stdout and stderr history is only available when their
 respective capture options are enabled.
 
+## Markdown living documentation
+
+Besides the HTML and console reports, Arete can generate version-controlled Markdown documentation
+from your specs: one `.md` file per `@Spec` class plus an `index.md` summary page. The files contain
+the specification structure only — names, descriptions, narratives (PlantUML diagrams as fenced
+code blocks), feature/scenario hierarchies with `Given`/`When`/`Then` steps, example grids as
+Markdown tables, and `@Ref` links — never execution results, so a flaky test never changes the
+documentation. Failed or aborted runs are not written at all, and files are only rewritten when
+their content changes beyond whitespace, keeping git diffs clean.
+
+Enable it in your `build.gradle.kts` file (off by default):
+
+```Kotlin
+arete {
+    markdownDocs = true
+    // Optional: markdownDocsDir = file("docs/specs")
+}
+```
+
+Files are written to `docs/specs/<module>/<SpecClass>-<hash>.md` (one level per module, flat within
+a module; the hash suffix keeps same-named spec classes unique). The `index.md` at the docs root
+links all spec files grouped by module, package, and class name, and merges entries across
+separate test runs of different modules.
+
 ## Colorschemes
 
 The colorscheme of the reports can be changed by setting the `arete.colorscheme` property in your `build.gradle.kts` file.
