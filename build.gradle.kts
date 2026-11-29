@@ -11,7 +11,7 @@ plugins {
 }
 
 group = "io.github.mictaege"
-version = "2026.9"
+version = "2026.10"
 
 gradlePlugin {
     website.set("https://github.com/mictaege/arete-gradle")
