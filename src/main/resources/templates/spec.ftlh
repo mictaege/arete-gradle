@@ -14,6 +14,7 @@
         <a href="./../display_names.html"><i class="spec-menu-icon-handshake"></i> Specifications</a>
         <a href="./../test_specs.html"><i class="spec-menu-icon-flask"></i> Spec Classes</a>
         <a href="./../tags.html"><i class="spec-menu-icon-tags"></i> Tags</a>
+        <a href="./../references.html"><i class="spec-menu-icon-bookmark"></i> Refs</a>
         <a href="./../history.html"><i class="spec-menu-icon-weather"></i> History</a>
     </div>
     <div class="card main-step">
@@ -65,6 +66,19 @@
                         </#list>
                     </#if>
                 </@history.historyStrip>
+            </#if>
+        </#macro>
+
+        <#macro attachmentChips step>
+            <#if step.hasAttachments>
+                <div class="attachments">
+                    <#list step.attachments as atmnt>
+                        <a href="./${step.uniqueHash}-${atmnt.name}" target="_blank" class="attachment">
+                            <i class="attachment-icon"></i>
+                            ${atmnt.name}
+                        </a>
+                    </#list>
+                </div>
             </#if>
         </#macro>
 
@@ -125,7 +139,7 @@ ${step.stderr}</code></pre>
             <#if step.type.container>
                 <#-- containers are collapsible outline nodes, so they signal interactivity by hover -->
                 <#assign noHoverSuffix = "">
-            <#elseif step.hasScreenshot || step.hasErrorMsg>
+            <#elseif step.hasScreenshot || step.hasErrorMsg || step.hasAttachments>
                 <#assign collapsible = "collapsible">
                 <#assign noHoverSuffix = "">
             </#if>
@@ -155,6 +169,9 @@ ${step.stderr}</code></pre>
                     <div class="ignored${noHoverSuffix} step ${collapsible}${headerClass}" style="font-weight: ${fWeight}">
                         <div class="step-display">
                             <@stepDisplay step/>
+                            <#if step.hasAttachments>
+                                <i class="spec-icon-file"></i>
+                            </#if>
                             <#if step.hasScreenshot>
                                 <i class="spec-icon-camera"></i>
                             </#if>
@@ -162,15 +179,21 @@ ${step.stderr}</code></pre>
                             <@stamp step/>
                         </div>
                     </div>
-                    <#if !step.type.container && step.hasScreenshot>
+                    <#if !step.type.container && (step.hasScreenshot || step.hasAttachments)>
                         <div class="overflow-content">
-                            <img src="./${step.uniqueHash}.png"/>
+                            <@attachmentChips step/>
+                            <#if step.hasScreenshot>
+                                <img src="./${step.uniqueHash}.png"/>
+                            </#if>
                         </div>
                     </#if>
                 <#elseif "${step.resultState}" == "SUCCESSFUL">
                     <div class="successful${noHoverSuffix} step ${collapsible}${headerClass}" style="font-weight: ${fWeight}">
                         <div class="step-display">
                             <@stepDisplay step/>
+                            <#if step.hasAttachments>
+                                <i class="spec-icon-file"></i>
+                            </#if>
                             <#if step.hasScreenshot>
                                 <i class="spec-icon-camera"></i>
                             </#if>
@@ -178,15 +201,21 @@ ${step.stderr}</code></pre>
                             <@stamp step/>
                         </div>
                     </div>
-                    <#if !step.type.container && step.hasScreenshot>
+                    <#if !step.type.container && (step.hasScreenshot || step.hasAttachments)>
                         <div class="overflow-content">
-                            <img src="./${step.uniqueHash}.png"/>
+                            <@attachmentChips step/>
+                            <#if step.hasScreenshot>
+                                <img src="./${step.uniqueHash}.png"/>
+                            </#if>
                         </div>
                     </#if>
                 <#elseif "${step.resultState}" == "ABORTED">
                     <div class="aborted${noHoverSuffix} step ${collapsible}${headerClass}" style="font-weight: ${fWeight}">
                         <div class="step-display">
                             <@stepDisplay step/>
+                            <#if step.hasAttachments>
+                                <i class="spec-icon-file"></i>
+                            </#if>
                             <#if step.hasScreenshot>
                                 <i class="spec-icon-camera"></i>
                             </#if>
@@ -194,19 +223,24 @@ ${step.stderr}</code></pre>
                             <@stamp step/>
                         </div>
                     </div>
-                    <#if !step.type.container && step.hasScreenshot>
+                    <#if !step.type.container && (step.hasScreenshot || step.hasAttachments)>
                         <div class="overflow-content">
-                            <img src="./${step.uniqueHash}.png"/>
+                            <@attachmentChips step/>
+                            <#if step.hasScreenshot>
+                                <img src="./${step.uniqueHash}.png"/>
+                            </#if>
                         </div>
                     </#if>
                 <#elseif "${step.resultState}" == "FAILED">
                     <div class="failed${noHoverSuffix} step ${collapsible}${headerClass}" style="font-weight: ${fWeight}">
                         <div class="step-display" style="padding-bottom: 4px">
                             <@stepDisplay step/>
+                            <#if step.hasAttachments>
+                                <i class="spec-icon-file"></i>
+                            </#if>
                             <#if step.hasScreenshot>
                                 <i class="spec-icon-camera"></i>
                             </#if>
-                            <i class="spec-icon-file"></i>
                             <@anchor step/>
                             <@stamp step/>
                         </div>
@@ -218,6 +252,7 @@ ${step.stderr}</code></pre>
                     </div>
                     <#if !step.type.container>
                         <div class="overflow-content">
+                            <@attachmentChips step/>
                             <#if step.hasScreenshot>
                                 <img src="./${step.uniqueHash}.png"/>
                             </#if>
@@ -228,14 +263,20 @@ ${step.stderr}</code></pre>
                     <div class="step ${collapsible}${headerClass}" style="font-weight: ${fWeight}">
                         <div class="step-display" style="padding-bottom: 4px">
                             <@stepDisplay step/>
+                            <#if step.hasAttachments>
+                                <i class="spec-icon-file"></i>
+                            </#if>
                             <#if step.hasScreenshot>
                                 <i class="spec-icon-camera"></i>
                             </#if>
                         </div>
                     </div>
-                    <#if !step.type.container && step.hasScreenshot>
+                    <#if !step.type.container && (step.hasScreenshot || step.hasAttachments)>
                         <div class="overflow-content">
-                            <img src="./${step.uniqueHash}.png"/>
+                            <@attachmentChips step/>
+                            <#if step.hasScreenshot>
+                                <img src="./${step.uniqueHash}.png"/>
+                            </#if>
                         </div>
                     </#if>
                 </#if>
@@ -272,6 +313,17 @@ ${step.stderr}</code></pre>
                             <#noautoesc>
                                 ${startComment}${ref.className}${endComment}
                             </#noautoesc>
+                        </#list>
+                    </#if>
+
+                    <#if step.hasRefLinks>
+                        <#list step.refLinks as link>
+                            <a <#if link.hasUrl>href="${link.url}" target="_blank"</#if> class="see-also">
+                                <i class="see-also-icon"></i>
+                                <#noautoesc>
+                                    ${link.value}
+                                </#noautoesc>
+                            </a>
                         </#list>
                     </#if>
 
@@ -313,12 +365,18 @@ ${step.stderr}</code></pre>
                                     <img class="image-grid-modal-content" id="modal-image">
                                 </div>
                             </#if>
-                            <#if step.narrative.hasAttachments>
+                            <#if step.narrative.hasAttachments || step.hasNarrativeAttachments>
                                 <div class="attachments">
                                     <#list step.narrative.attachments as atmnt>
                                         <a href="./${atmnt.fileName}" target="_blank" class="attachment">
                                             <i class="attachment-icon"></i>
                                             ${atmnt.fileName}
+                                        </a>
+                                    </#list>
+                                    <#list step.narrativeAttachments as atmnt>
+                                        <a href="./${step.uniqueHash}-${atmnt.name}" target="_blank" class="attachment">
+                                            <i class="attachment-icon"></i>
+                                            ${atmnt.name}
                                         </a>
                                     </#list>
                                 </div>

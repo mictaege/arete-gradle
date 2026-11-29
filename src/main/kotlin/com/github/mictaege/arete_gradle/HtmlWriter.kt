@@ -42,6 +42,8 @@ class HtmlWriter: SpecificationWriter {
         writeHtmlFile("/spec.ftlh", mapOf("step" to step, "colorScheme" to AreteColorSchemeProvider.colorScheme), File(BuildDir.specsDir, "${step.uniqueHash}.html"))
         historyStore?.save(step.uniqueHash, historyRecords(step), step.displayName)
         deleteOriginalScreenshots(step)
+        deleteOriginalAttachments(step)
+        deleteOriginalNarrativeAttachments(step)
     }
 
     private fun loadHistory(step: SpecificationStep, specHash: String, historyStore: HistoryStore) {
@@ -92,6 +94,22 @@ class HtmlWriter: SpecificationWriter {
             } catch (_: Exception) {
             }
         }
+        step.attachments.forEach { attachment ->
+            try {
+                val target = File(BuildDir.specsDir, "${step.uniqueHash}-${attachment.name}")
+                target.parentFile.mkdirs()
+                Files.copy(attachment.path, target.toPath(), REPLACE_EXISTING)
+            } catch (_: Exception) {
+            }
+        }
+        step.narrativeAttachments.forEach { attachment ->
+            try {
+                val target = File(BuildDir.specsDir, "${step.uniqueHash}-${attachment.name}")
+                target.parentFile.mkdirs()
+                Files.copy(attachment.path, target.toPath(), REPLACE_EXISTING)
+            } catch (_: Exception) {
+            }
+        }
         if (step.hasNarrative) {
             step.narrative?.resources?.forEach { i ->
                 val target = File(BuildDir.specsDir, i.fileName)
@@ -115,6 +133,22 @@ class HtmlWriter: SpecificationWriter {
         step.steps.forEach { deleteOriginalScreenshots(it) }
     }
 
+    private fun deleteOriginalAttachments(step: SpecificationStep) {
+        step.attachments.forEach { runCatching { Files.deleteIfExists(it.path) } }
+        if (step.hasAttachments) {
+            step.plan.removeAttachments(step.uniqueId)
+        }
+        step.steps.forEach { deleteOriginalAttachments(it) }
+    }
+
+    private fun deleteOriginalNarrativeAttachments(step: SpecificationStep) {
+        step.narrativeAttachments.forEach { runCatching { Files.deleteIfExists(it.path) } }
+        if (step.hasNarrativeAttachments) {
+            step.plan.removeNarrativeAttachments(step.uniqueId)
+        }
+        step.steps.forEach { deleteOriginalNarrativeAttachments(it) }
+    }
+
     override fun finishPlan(plan: SpecificationPlan) {
         plan.flatFilter { step -> step.type == StepType.SPEC }.forEach { spec ->
             val specFile = File(BuildDir.specsDir, "${spec.uniqueHash}.html")
@@ -133,6 +167,7 @@ class HtmlWriter: SpecificationWriter {
         writeHtmlFile("/display_names.ftlh", mapOf("plan" to plan, "colorScheme" to AreteColorSchemeProvider.colorScheme), File(BuildDir.taskDir, "display_names.html"))
         writeHtmlFile("/test_specs.ftlh", mapOf("plan" to plan, "colorScheme" to AreteColorSchemeProvider.colorScheme), File(BuildDir.taskDir, "test_specs.html"))
         writeHtmlFile("/tags.ftlh", mapOf("plan" to plan, "colorScheme" to AreteColorSchemeProvider.colorScheme), File(BuildDir.taskDir, "tags.html"))
+        writeHtmlFile("/references.ftlh", mapOf("plan" to plan, "colorScheme" to AreteColorSchemeProvider.colorScheme), File(BuildDir.taskDir, "references.html"))
         val historyStore = HistoryConfig.fromSystemProperties()?.let(::HistoryStore)
         val overview = historyStore?.overview(File(BuildDir.specsDir, "history")) ?: HistoryOverview(emptyList())
         writeHtmlFile(
@@ -182,6 +217,7 @@ class HtmlWriter: SpecificationWriter {
             "icon-calendar",
             "icon-bars",
             "icon-bell",
+            "icon-bookmark",
             "icon-broadcast",
             "icon-buffer",
             "icon-building",

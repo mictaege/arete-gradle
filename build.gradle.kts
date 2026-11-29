@@ -11,7 +11,7 @@ plugins {
 }
 
 group = "io.github.mictaege"
-version = "2026.8"
+version = "2026.9"
 
 gradlePlugin {
     website.set("https://github.com/mictaege/arete-gradle")
@@ -41,6 +41,7 @@ dependencies {
     implementation("org.junit.jupiter:junit-jupiter-api:6.1.3")
     implementation("org.junit.platform:junit-platform-launcher:6.1.3")
     implementation("io.github.mictaege:arete:2026.8")
+    implementation("io.github.mictaege:arete-ktx:2026.8")
     implementation("org.fusesource.jansi:jansi:2.4.3")
     implementation("com.google.guava:guava:33.7.2-jre")
     implementation("org.freemarker:freemarker:2.3.35")
@@ -94,6 +95,30 @@ tasks.javadoc {
 
 publishing {
     publications {
+        withType<MavenPublication>().configureEach {
+            pom {
+                name.set("arete-gradle")
+                description.set("This repository contains the Arete Gradle Plugin.")
+                url.set("https://github.com/mictaege/arete-gradle")
+                licenses {
+                    license {
+                        name.set("The Apache License, Version 2.0")
+                        url.set("http://www.apache.org/licenses/LICENSE-2.0.txt")
+                    }
+                }
+                developers {
+                    developer {
+                        id.set("mictaege")
+                        name.set("Michael Taege")
+                        email.set("mictaege@gmail.com")
+                    }
+                }
+                scm {
+                    connection.set("scm:git:git://github.com/mictaege/arete-gradle.git")
+                    url.set("https://github.com/mictaege/arete-gradle")
+                }
+            }
+        }
         create<MavenPublication>("mavenJava") {
             from(components["java"])
             versionMapping {

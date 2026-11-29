@@ -93,9 +93,13 @@ abstract class SpecificationNode {
     abstract fun cumulatedState(): ResultState
 }
 
+data class DynamicAttachment(val name: String, val path: Path)
+
 class SpecificationPlan: SpecificationNode() {
     private val allWriter = SpecificationWriter.allWriter
     private val screenshotFiles = mutableMapOf<String, Path>()
+    private val attachmentFiles = mutableMapOf<String, MutableList<DynamicAttachment>>()
+    private val narrativeAttachmentFiles = mutableMapOf<String, MutableList<DynamicAttachment>>()
     var screenshotOutputRoot: Path? = null
         private set
 
@@ -108,6 +112,26 @@ class SpecificationPlan: SpecificationNode() {
 
     fun removeScreenshot(uniqueId: String) {
         screenshotFiles.remove(uniqueId)
+    }
+
+    fun addAttachment(uniqueId: String, name: String, path: Path) {
+        attachmentFiles.getOrPut(uniqueId) { mutableListOf() }.add(DynamicAttachment(name, path))
+    }
+
+    fun attachments(uniqueId: String): List<DynamicAttachment> = attachmentFiles[uniqueId]?.toList() ?: emptyList()
+
+    fun removeAttachments(uniqueId: String) {
+        attachmentFiles.remove(uniqueId)
+    }
+
+    fun addNarrativeAttachment(uniqueId: String, name: String, path: Path) {
+        narrativeAttachmentFiles.getOrPut(uniqueId) { mutableListOf() }.add(DynamicAttachment(name, path))
+    }
+
+    fun narrativeAttachments(uniqueId: String): List<DynamicAttachment> = narrativeAttachmentFiles[uniqueId]?.toList() ?: emptyList()
+
+    fun removeNarrativeAttachments(uniqueId: String) {
+        narrativeAttachmentFiles.remove(uniqueId)
     }
 
     override fun add(step: SpecificationStep): Boolean {
@@ -162,6 +186,10 @@ class SpecificationPlan: SpecificationNode() {
         return steps.sortedWith { s1, s2 -> s1.allTestTags.toList().compareListOfTags(s2.allTestTags.toList()) }
     }
 
+    fun specsOrderedByRefs(): List<SpecificationStep> {
+        return steps.sortedWith { s1, s2 -> s1.allRefLinks.toList().compareListOfRefLinks(s2.allRefLinks.toList()) }
+    }
+
     fun specSummaries(): PlanSummaries {
         return PlanSummaries(steps)
     }
@@ -188,6 +216,18 @@ class SpecificationPlan: SpecificationNode() {
             .groupBy { it.stereoType }
             .mapValues { it.value.toSortedSet() }
             .toSortedMap()
+    }
+
+    fun allRefLinks(): List<RefLink> {
+        return flatFilter { true }
+            .filter { it.resultState != ResultState.HIDDEN }
+            .flatMap { it.refLinks }
+            .distinct()
+            .sorted()
+    }
+
+    fun allRefLinkGroups(): List<RefGroup> {
+        return groupRefLinks(allRefLinks())
     }
 
     private fun writeIfSpec(testId: TestIdentifier) {
@@ -256,6 +296,18 @@ class SpecificationStep(
                             .filter { it.resultState != ResultState.HIDDEN }
                             .flatMap { it.testTags.tags }
                 ).toSortedSet()
+    val refs: Refs = Refs(this)
+    val refLinks: List<RefLink>
+        get() = refs.links
+    val hasRefLinks: Boolean
+        get() = !isTestTemplate && refLinks.isNotEmpty()
+    val allRefLinks: SortedSet<RefLink>
+        get() = (
+                refLinks +
+                        flatFilter { true }
+                            .filter { it.resultState != ResultState.HIDDEN }
+                            .flatMap { it.refLinks }
+                ).toSortedSet()
     val hiddenIfDisabled: Boolean
         get() = testId.isAnnotated(HiddenIfDisabled::class.java) || testId.isAnnotated(Step::class.java)
     val resultState: ResultState
@@ -281,6 +333,14 @@ class SpecificationStep(
         get() = plan.screenshot(uniqueId)
     val hasScreenshot: Boolean
         get() = screenshot != null
+    val attachments: List<DynamicAttachment>
+        get() = plan.attachments(uniqueId)
+    val hasAttachments: Boolean
+        get() = attachments.isNotEmpty()
+    val narrativeAttachments: List<DynamicAttachment>
+        get() = plan.narrativeAttachments(uniqueId)
+    val hasNarrativeAttachments: Boolean
+        get() = narrativeAttachments.isNotEmpty()
     val stdoutEntries = mutableListOf<String>()
     var history: List<HistoryEntry> = emptyList()
     val historyTimeStamp: String = historyTimeStamp(timeStamp)
