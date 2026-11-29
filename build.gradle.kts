@@ -95,6 +95,12 @@ tasks.javadoc {
 
 publishing {
     publications {
+        withType<MavenPublication>().configureEach {
+            pom {
+                description.set("This repository contains the Arete Gradle Plugin.")
+                url.set("https://github.com/mictaege/arete-gradle")
+            }
+        }
         create<MavenPublication>("mavenJava") {
             from(components["java"])
             versionMapping {
