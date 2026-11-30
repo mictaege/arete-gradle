@@ -1,10 +1,18 @@
 package com.github.mictaege.arete_gradle
 
 import com.github.mictaege.arete.Describe
+import com.github.mictaege.arete.ExampleCsv
+import com.github.mictaege.arete.ExampleGrid
+import com.github.mictaege.arete.Examples
 import com.github.mictaege.arete.Feature
+import com.github.mictaege.arete.Given
+import com.github.mictaege.arete.ItShould
 import com.github.mictaege.arete.Journey
 import com.github.mictaege.arete.Scenario
 import com.github.mictaege.arete.Spec
+import com.github.mictaege.arete.Step
+import com.github.mictaege.arete.Then
+import com.github.mictaege.arete.When
 import java.io.File
 
 /**
@@ -133,7 +141,7 @@ class MarkdownWriter : SpecificationWriter {
             if (step.type == StepType.EXAMPLE_GRID_CONTAINER) {
                 renderGrid(out, step)
             } else {
-                step.steps.forEach { renderNode(out, it, depth + 1) }
+                visibleChildren(step).forEach { renderNode(out, it, depth + 1) }
             }
         } else if (step.type == StepType.EXAMPLE_INSTANCE || step.type == StepType.EXAMPLE_GRID_INSTANCE) {
             out.append("- ${step.displayName}\n")
@@ -144,15 +152,51 @@ class MarkdownWriter : SpecificationWriter {
 
     private fun renderGrid(out: StringBuilder, step: SpecificationStep) {
         val columns = step.gridColumns
+        val instances = step.steps.filter { !it.resultState.hidden }
         if (columns.isEmpty()) {
-            step.steps.forEach { out.append("- ${it.displayName}\n") }
+            instances.forEach { out.append("- ${it.displayName}\n") }
             return
         }
         out.append("\n| ${columns.joinToString(" | ")} |\n")
         out.append("| ${columns.joinToString(" | ") { "---" }} |\n")
-        step.steps.forEach { instance ->
+        instances.forEach { instance ->
             out.append("| ${instance.gridRowData.joinToString(" | ")} |\n")
         }
+    }
+
+    private data class OrderKey(val parts: List<Int>) : Comparable<OrderKey> {
+        override fun compareTo(other: OrderKey): Int {
+            val len = minOf(parts.size, other.parts.size)
+            for (i in 0 until len) {
+                val c = parts[i].compareTo(other.parts[i])
+                if (c != 0) return c
+            }
+            return parts.size.compareTo(other.parts.size)
+        }
+    }
+
+    private val defaultOrderKey = OrderKey(listOf(Int.MAX_VALUE, Int.MAX_VALUE, 0))
+
+    private fun visibleChildren(step: SpecificationStep): List<SpecificationStep> =
+        step.steps.filter { !it.resultState.hidden }
+            .sortedWith(compareBy<SpecificationStep> { orderKey(it) }
+                .thenBy { if (orderKey(it) == defaultOrderKey) it.displayName else "" })
+
+    private fun orderKey(step: SpecificationStep): OrderKey {
+        val id = step.testId
+        id.getAnnotation(Given::class.java)?.let { return OrderKey(listOf(it.seq, 1, maxOf(it.value, it.step))) }
+        id.getAnnotation(When::class.java)?.let { return OrderKey(listOf(it.seq, 2, maxOf(it.value, it.step))) }
+        id.getAnnotation(Then::class.java)?.let { return OrderKey(listOf(it.seq, 3, maxOf(it.value, it.step))) }
+        id.getAnnotation(Step::class.java)?.let { return OrderKey(listOf(Int.MAX_VALUE, Int.MAX_VALUE, maxOf(it.value, it.order))) }
+        id.getAnnotation(ItShould::class.java)?.let { return OrderKey(listOf(Int.MAX_VALUE, Int.MAX_VALUE, maxOf(it.value, it.order))) }
+        id.getAnnotation(Feature::class.java)?.let { return OrderKey(listOf(Int.MAX_VALUE, Int.MAX_VALUE, maxOf(it.value, it.order))) }
+        id.getAnnotation(Scenario::class.java)?.let { return OrderKey(listOf(Int.MAX_VALUE, Int.MAX_VALUE, maxOf(it.value, it.order))) }
+        id.getAnnotation(Journey::class.java)?.let { return OrderKey(listOf(Int.MAX_VALUE, Int.MAX_VALUE, maxOf(it.value, it.order))) }
+        id.getAnnotation(Describe::class.java)?.let { return OrderKey(listOf(Int.MAX_VALUE, Int.MAX_VALUE, maxOf(it.value, it.order))) }
+        id.getAnnotation(Examples::class.java)?.let { return OrderKey(listOf(Int.MAX_VALUE, Int.MAX_VALUE, maxOf(it.value, it.order))) }
+        id.getAnnotation(ExampleGrid::class.java)?.let { return OrderKey(listOf(Int.MAX_VALUE, Int.MAX_VALUE, maxOf(it.value, it.order))) }
+        id.getAnnotation(ExampleCsv::class.java)?.let { return OrderKey(listOf(Int.MAX_VALUE, Int.MAX_VALUE, maxOf(it.value, it.order))) }
+        return defaultOrderKey
     }
 
     private fun renderNarrative(out: StringBuilder, narrative: NarrativeSection) {
