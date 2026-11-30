@@ -89,6 +89,13 @@ class RefsGroupingTest {
     }
 
     @Test
+    fun labelJoinsProjectDelimiterAndValue() {
+        assertEquals("arete-4", RefLink("4", "", "arete").label)
+        assertEquals("arete-gradle:14", RefLink("14", "", "arete-gradle", ":").label)
+        assertEquals("PROJ-123", RefLink("PROJ-123", "").label)
+    }
+
+    @Test
     fun refLinkComparesByProjectThenUrlThenValue() {
         val sorted = listOf(
             link("b", "https://x.org/", "p2"),

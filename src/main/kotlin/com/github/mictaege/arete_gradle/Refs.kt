@@ -12,9 +12,9 @@ class Refs(step: SpecificationStep) {
 }
 
 private fun Annotation.expandRefs(): List<RefLink> = when (this) {
-    is Ref -> listOf(RefLink(value, resolveUrl(url, value), project))
+    is Ref -> listOf(RefLink(value, resolveUrl(url, value), project, delimiter))
 
-    is RefsContainer -> value.map { RefLink(it.value, resolveUrl(it.url, it.value), it.project) }
+    is RefsContainer -> value.map { RefLink(it.value, resolveUrl(it.url, it.value), it.project, it.delimiter) }
 
     else -> {
         val meta = annotationClass.java.getAnnotationsByType(Ref::class.java)
@@ -38,7 +38,7 @@ private fun Annotation.containerAnnotations(): List<Annotation> =
 
 private fun Annotation.toComposedRefLink(meta: Ref): RefLink {
     val value = ownStringAttribute("value")
-    return RefLink(value, resolveUrl(meta.url, value), meta.project)
+    return RefLink(value, resolveUrl(meta.url, value), meta.project, meta.delimiter)
 }
 
 private fun Annotation.ownStringAttribute(name: String): String =
@@ -57,9 +57,14 @@ data class RefLink(
     val value: String,
     val url: String,
     val project: String = "",
+    val delimiter: String = "-",
 ) : Comparable<RefLink> {
     val hasUrl: Boolean
         get() = url.isNotEmpty()
+
+    /** The full label `<project><delimiter><value>`, or the plain [value] when [project] is blank. */
+    val label: String
+        get() = if (project.isBlank()) value else "$project$delimiter$value"
 
     override fun compareTo(other: RefLink): Int {
         return compareValuesBy(this, other, { it.project }, { it.url }, { it.value })
