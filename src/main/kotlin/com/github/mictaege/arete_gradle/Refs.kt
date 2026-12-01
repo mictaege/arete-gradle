@@ -77,6 +77,18 @@ data class RefGroup(
     val links: List<RefLink>,
 )
 
+/**
+ * Display order of a group's links: numeric by [RefLink.value] when every value parses as a
+ * Long, otherwise the default lexicographic [RefLink.compareTo] ordering. Only used for the
+ * group's rendered link list, never for the pre-grouping sort.
+ */
+private fun displaySorted(links: List<RefLink>): List<RefLink> =
+    if (links.all { it.value.toLongOrNull() != null }) {
+        links.sortedWith(compareBy({ it.value.toLong() }, { it.value }))
+    } else {
+        links.sorted()
+    }
+
 /** Longest common prefix of [a] and [b]. */
 internal fun lcp(a: String, b: String): String {
     val n = minOf(a.length, b.length)
@@ -105,7 +117,7 @@ fun groupRefLinks(links: List<RefLink>): List<RefGroup> {
     distinct.filter { it.project.isNotBlank() }
         .groupBy { it.project }
         .toSortedMap()
-        .forEach { (project, groupLinks) -> groups += RefGroup(project, groupLinks.sorted()) }
+        .forEach { (project, groupLinks) -> groups += RefGroup(project, displaySorted(groupLinks)) }
 
     val withUrl = distinct.filter { it.project.isBlank() && it.hasUrl }.sorted()
     var members = mutableListOf<RefLink>()
@@ -113,7 +125,7 @@ fun groupRefLinks(links: List<RefLink>): List<RefGroup> {
     fun closeGroup() {
         if (members.isNotEmpty()) {
             val key = if (members.size == 1) members.first().url else lcp(members.first().url, members.last().url)
-            groups += RefGroup(key, members.toList())
+            groups += RefGroup(key, displaySorted(members))
         }
     }
     for (link in withUrl) {
@@ -134,9 +146,9 @@ fun groupRefLinks(links: List<RefLink>): List<RefGroup> {
     }
     closeGroup()
 
-    val noUrl = distinct.filter { it.project.isBlank() && !it.hasUrl }.sorted()
+    val noUrl = distinct.filter { it.project.isBlank() && !it.hasUrl }
     if (noUrl.isNotEmpty()) {
-        groups += RefGroup("", noUrl)
+        groups += RefGroup("", displaySorted(noUrl))
     }
     return groups
 }

@@ -1105,12 +1105,12 @@
         background-repeat: no-repeat;
         width:1rem;
         height:1rem;
-        background-image: var(--page-icon-external-link-fg);
+        background-image: var(--page-icon-bookmark-fg);
         opacity: 1;
     }
 
     .see-also:hover > i {
-        background-image: var(--page-icon-external-link-bg);
+        background-image: var(--page-icon-bookmark-bg);
     }
 
     a.tagged {

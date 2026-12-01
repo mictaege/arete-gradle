@@ -96,6 +96,60 @@ class RefsGroupingTest {
     }
 
     @Test
+    fun allNumericalProjectGroupSortsNumerically() {
+        val groups = groupRefLinks(
+            listOf(
+                link("1008", "https://t.org/1008", "VD21"),
+                link("356", "https://t.org/356", "VD21"),
+                link("1147", "https://t.org/1147", "VD21"),
+                link("429", "https://t.org/429", "VD21"),
+            )
+        )
+
+        assertEquals(listOf("356", "429", "1008", "1147"), groups.first { it.key == "VD21" }.links.map { it.value })
+    }
+
+    @Test
+    fun mixedGroupFallsBackToLexicographicOrdering() {
+        val groups = groupRefLinks(
+            listOf(
+                link("1008", "https://t.org/1008", "VD21"),
+                link("356", "https://t.org/356", "VD21"),
+                link("PA-3", "https://t.org/PA-3", "VD21"),
+            )
+        )
+
+        assertEquals(listOf("1008", "356", "PA-3"), groups.first { it.key == "VD21" }.links.map { it.value })
+    }
+
+    @Test
+    fun numericalSortingAppliesToUrlPrefixFallbackGroups() {
+        val groups = groupRefLinks(
+            listOf(
+                link("20", "https://t.org/issue/20"),
+                link("3", "https://t.org/issue/3"),
+                link("100", "https://t.org/issue/100"),
+            )
+        )
+
+        assertEquals(1, groups.size)
+        assertEquals(listOf("3", "20", "100"), groups[0].links.map { it.value })
+    }
+
+    @Test
+    fun numericalSortingAppliesToNoLinkGroup() {
+        val groups = groupRefLinks(
+            listOf(
+                link("10", ""),
+                link("2", ""),
+                link("1", ""),
+            )
+        )
+
+        assertEquals(listOf("1", "2", "10"), groups.first { it.key == "" }.links.map { it.value })
+    }
+
+    @Test
     fun refLinkComparesByProjectThenUrlThenValue() {
         val sorted = listOf(
             link("b", "https://x.org/", "p2"),
