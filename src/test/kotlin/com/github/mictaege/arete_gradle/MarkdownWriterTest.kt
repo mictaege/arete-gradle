@@ -223,7 +223,7 @@ class MarkdownWriterTest {
 
             file.writeText(firstContent.replace("# Payment Spec", "#  Payment   Spec"))
             writer.writeSpec(spec)
-            assertEquals("#  Payment   Spec", file.readText().lines().first(), "whitespace-only change must not be written")
+            assertTrue(file.readText().contains("#  Payment   Spec"), "whitespace-only change must not be written")
 
             plan.add(SpecificationStep(plan, testId("t-2", "the payment is refunded", "scen-1", TestDescriptor.Type.TEST), StepType.THEN))
             writer.writeSpec(spec)

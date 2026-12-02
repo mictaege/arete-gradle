@@ -17,7 +17,7 @@ The plugin SHALL write a `specs.json` file in the documentation directory contai
 - **THEN** `specs.json` contains entries for both modules
 
 ### Requirement: An agent-facing entry file describes the documentation format
-The plugin SHALL write an `AGENTS.md` file in the documentation directory that states where the spec files live, the front-matter schema, and the manifest file, so an AI agent can discover how to consume the docs.
+The plugin SHALL write an `AGENTS.md` file in the documentation directory that states where the spec files live, the front-matter schema, and the manifest file, and describes the documentation as a summary of acceptance tests that acts as an entry point and context provider — not as the single source of truth, since it may diverge from the implementation when behavioral changes are not kept in sync.
 
 #### Scenario: Entry file exists and references the manifest
 - **WHEN** Markdown documentation is generated
