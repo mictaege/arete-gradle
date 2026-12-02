@@ -1,0 +1,5 @@
+# Tasks
+
+- [ ] 1. Implement heading-anchor generation matching GitHub slug rules
+- [ ] 2. Render Contents list in MarkdownWriter when more than one section exists
+- [ ] 3. Validate against arete-gradle-test; run ./gradlew test
