@@ -166,7 +166,7 @@ class MarkdownWriter : SpecificationWriter {
 
         """.trimIndent() + "\n"
         val file = File(dir, "AGENTS.md")
-        if (file.exists() && file.readText() == content) return
+        if (file.exists()) return
         dir.mkdirs()
         file.writeText(content)
     }

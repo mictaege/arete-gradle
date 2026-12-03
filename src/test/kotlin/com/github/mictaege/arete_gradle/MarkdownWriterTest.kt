@@ -371,6 +371,25 @@ class MarkdownWriterTest {
     }
 
     @Test
+    fun agentsMdIsWrittenOnceAndNeverOverwritten() {
+        System.setProperty(AretePlugin.MARKDOWN_DOCS_DIR_PROPERTY, File(tempDir, "docs/specs").absolutePath)
+        try {
+            val (plan, _) = specPlan()
+            MarkdownWriter().finishPlan(plan)
+
+            val agentsFile = File(tempDir, "docs/specs/AGENTS.md")
+            assertTrue(agentsFile.exists(), "AGENTS.md must be created on first run")
+            assertTrue(agentsFile.readText().contains("specs.json"), agentsFile.readText())
+
+            agentsFile.writeText("# Custom user content\n")
+            MarkdownWriter().finishPlan(plan)
+            assertEquals("# Custom user content\n", agentsFile.readText(), "existing AGENTS.md must not be overwritten")
+        } finally {
+            System.clearProperty(AretePlugin.MARKDOWN_DOCS_DIR_PROPERTY)
+        }
+    }
+
+    @Test
     fun childrenAreSortedByStepOrderAndVariantsByName() {
         val (_, spec) = variableJourneyPlan()
 
