@@ -321,7 +321,7 @@ ${step.stderr}</code></pre>
                             <a <#if link.hasUrl>href="${link.url}" target="_blank"</#if> class="see-also">
                                 <i class="see-also-icon"></i>
                                 <#noautoesc>
-                                    ${link.value}
+                                    ${link.label}
                                 </#noautoesc>
                             </a>
                         </#list>

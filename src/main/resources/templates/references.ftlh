@@ -29,7 +29,7 @@
                     ${group.key?has_content?then(group.key, "(no link)")}:
                 </#noautoesc>
                 <#list group.links as link>
-                    <button class="search-ref" type="button" data-ref="${link.value}" aria-pressed="false">
+                    <button class="search-ref" type="button" data-ref="${link.label}" aria-pressed="false">
                         ${link.value}
                     </button>
                 </#list>
@@ -42,10 +42,10 @@
                 <div style="display: flex; align-items: center; flex-wrap: wrap; column-gap: 8px; float: left;">
                     <#list spec.allRefLinks as link>
                         <div class="card-ref">
-                            <div style="display: none">#${link.value}</div>
+                            <div style="display: none">#${link.label}</div>
                             <i class="card-ref-icon card-ref-bookmark"></i>
                             <#noautoesc>
-                                ${link.value}
+                                ${link.label}
                             </#noautoesc>
                         </div>
                     </#list>
@@ -53,7 +53,7 @@
                 <span style="float:right; font-weight:500;">${spec.displayName}</span>
             </a>
         </#macro>
-        <#macro dataRefs spec><#list spec.allRefLinks as link>${link.value}<#sep>|</#list></#macro>
+        <#macro dataRefs spec><#list spec.allRefLinks as link>${link.label}<#sep>|</#list></#macro>
         <#list plan.specsOrderedByRefs() as spec>
             <#if !spec.resultState.hidden && spec.allRefLinks?has_content>
                 <#if "${spec.cumulatedState()}" == "IGNORED">

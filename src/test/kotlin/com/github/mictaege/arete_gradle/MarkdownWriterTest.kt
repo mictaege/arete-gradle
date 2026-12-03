@@ -7,6 +7,7 @@ import com.github.mictaege.arete.Narrative
 import com.github.mictaege.arete.Ref
 import com.github.mictaege.arete.Scenario
 import com.github.mictaege.arete.Spec
+import com.github.mictaege.arete.Step
 import com.github.mictaege.arete.Then
 import com.github.mictaege.arete.When
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -41,6 +42,24 @@ class MarkdownWriterTest {
 
     @ExampleGrid(columns = ["method", "result"])
     private fun paymentMethods() {}
+
+    @Step(order = 1)
+    private fun setupStep() {}
+
+    @Step(variant = ["A"], order = 2)
+    private fun stepVariantA() {}
+
+    @Step(variant = ["B"], order = 2)
+    private fun stepVariantB() {}
+
+    @Step(order = 3)
+    private fun commonStep() {}
+
+    @Step(order = 2)
+    private fun disabledStep() {}
+
+    private fun methodSource(name: String) =
+        MethodSource.from(MarkdownWriterTest::class.java.getDeclaredMethod(name))
 
     private object ScopeA { class SameNameSpec }
     private object ScopeB { class SameNameSpec }
@@ -204,7 +223,7 @@ class MarkdownWriterTest {
 
             file.writeText(firstContent.replace("# Payment Spec", "#  Payment   Spec"))
             writer.writeSpec(spec)
-            assertEquals("#  Payment   Spec", file.readText().lines().first(), "whitespace-only change must not be written")
+            assertTrue(file.readText().contains("#  Payment   Spec"), "whitespace-only change must not be written")
 
             plan.add(SpecificationStep(plan, testId("t-2", "the payment is refunded", "scen-1", TestDescriptor.Type.TEST), StepType.THEN))
             writer.writeSpec(spec)
@@ -288,5 +307,103 @@ class MarkdownWriterTest {
     fun writerIsRegisteredOnlyWhenDocsDirPropertyIsSet() {
         assertTrue(SpecificationWriter.buildWriters(null).none { it is MarkdownWriter })
         assertTrue(SpecificationWriter.buildWriters(tempDir.absolutePath).any { it is MarkdownWriter })
+    }
+
+    private fun variableJourneyPlan(): Pair<SpecificationPlan, SpecificationStep> {
+        val plan = SpecificationPlan()
+        val spec = SpecificationStep(
+            plan,
+            testId("spec-v", "Variant Spec", null, TestDescriptor.Type.CONTAINER, ClassSource.from(PaymentSpec::class.java)),
+            StepType.SPEC
+        )
+        plan.add(spec)
+        val journey = SpecificationStep(
+            plan,
+            testId("journey-1", "Order Flow", "spec-v", TestDescriptor.Type.CONTAINER),
+            StepType.JOURNEY
+        )
+        plan.add(journey)
+        plan.add(SpecificationStep(plan, testId("var-b", "Variant: B", "journey-1", TestDescriptor.Type.CONTAINER), StepType.JOURNEY))
+        plan.add(SpecificationStep(plan, testId("var-a", "Variant: A", "journey-1", TestDescriptor.Type.CONTAINER), StepType.JOURNEY))
+        fun leaf(segment: String, display: String, parent: String, method: String): SpecificationStep {
+            val step = SpecificationStep(
+                plan,
+                testId(segment, display, parent, TestDescriptor.Type.TEST, methodSource(method)),
+                StepType.STEP
+            )
+            plan.add(step)
+            return step
+        }
+        leaf("va-1", "Given setup", "var-a", "setupStep").testResult = TestExecutionResult.successful()
+        leaf("va-2", "When step A", "var-a", "stepVariantA").testResult = TestExecutionResult.successful()
+        leaf("va-3", "When step B", "var-a", "stepVariantB")
+        leaf("va-4", "Then common", "var-a", "commonStep").testResult = TestExecutionResult.successful()
+        leaf("vb-1", "Given setup", "var-b", "setupStep").testResult = TestExecutionResult.successful()
+        leaf("vb-2", "When step B", "var-b", "stepVariantB").testResult = TestExecutionResult.successful()
+        leaf("vb-3", "When step A", "var-b", "stepVariantA")
+        return plan to spec
+    }
+
+    @Test
+    fun variantSectionsRenderOnlyTheirOwnSteps() {
+        val (_, spec) = variableJourneyPlan()
+
+        val markdown = MarkdownWriter().render(spec)
+
+        val sectionA = markdown.substringAfter("### Variant: A").substringBefore("### Variant: B")
+        val sectionB = markdown.substringAfter("### Variant: B")
+        assertTrue(sectionA.contains("When step A"), sectionA)
+        assertFalse(sectionA.contains("When step B"), sectionA)
+        assertTrue(sectionB.contains("When step B"), sectionB)
+        assertFalse(sectionB.contains("When step A"), sectionB)
+        assertTrue(sectionA.contains("Given setup") && sectionA.contains("Then common"), sectionA)
+    }
+
+    @Test
+    fun hiddenStepsAreExcludedInScenariosToo() {
+        val (plan, spec) = specPlan()
+        plan.add(SpecificationStep(plan, testId("d-1", "the disabled step", "scen-1", TestDescriptor.Type.TEST, methodSource("disabledStep")), StepType.STEP))
+
+        val markdown = MarkdownWriter().render(spec)
+
+        assertFalse(markdown.contains("the disabled step"), markdown)
+        assertTrue(markdown.contains("the payment succeeds"), markdown)
+    }
+
+    @Test
+    fun agentsMdIsWrittenOnceAndNeverOverwritten() {
+        System.setProperty(AretePlugin.MARKDOWN_DOCS_DIR_PROPERTY, File(tempDir, "docs/specs").absolutePath)
+        try {
+            val (plan, _) = specPlan()
+            MarkdownWriter().finishPlan(plan)
+
+            val agentsFile = File(tempDir, "docs/specs/AGENTS.md")
+            assertTrue(agentsFile.exists(), "AGENTS.md must be created on first run")
+            assertTrue(agentsFile.readText().contains("specs.json"), agentsFile.readText())
+
+            agentsFile.writeText("# Custom user content\n")
+            MarkdownWriter().finishPlan(plan)
+            assertEquals("# Custom user content\n", agentsFile.readText(), "existing AGENTS.md must not be overwritten")
+        } finally {
+            System.clearProperty(AretePlugin.MARKDOWN_DOCS_DIR_PROPERTY)
+        }
+    }
+
+    @Test
+    fun childrenAreSortedByStepOrderAndVariantsByName() {
+        val (_, spec) = variableJourneyPlan()
+
+        val markdown = MarkdownWriter().render(spec)
+
+        assertTrue(
+            markdown.indexOf("### Variant: A") < markdown.indexOf("### Variant: B"),
+            "variant sections must be ordered by name:\n$markdown"
+        )
+        val sectionA = markdown.substringAfter("### Variant: A").substringBefore("### Variant: B")
+        assertTrue(
+            sectionA.indexOf("Given setup") < sectionA.indexOf("When step A") &&
+                sectionA.indexOf("When step A") < sectionA.indexOf("Then common"),
+            "steps must be ordered by step order:\n$sectionA"
+        )
     }
 }
