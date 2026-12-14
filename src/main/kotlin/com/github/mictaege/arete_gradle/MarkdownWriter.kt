@@ -16,22 +16,17 @@ import com.github.mictaege.arete.When
 import java.io.File
 
 /**
- * Writes one Markdown file per [Spec]-annotated class as living documentation.
+ * Writes one Markdown file per [Spec]-annotated class as living documentation. Used only by the
+ * `generateMarkdownDocs` task — Markdown is never written during test execution.
  *
  * The output contains structure only — names, descriptions, narratives, scenario steps and
  * reference links. Execution results, stdout/stderr, screenshots, attachments and history are
  * deliberately excluded, so a flaky test never changes the generated documentation.
- *
- * Active only when the plugin passed [AretePlugin.MARKDOWN_DOCS_DIR_PROPERTY]; otherwise every
- * method is a no-op.
  */
-class MarkdownWriter : SpecificationWriter {
-
-    private val docsDir: File? =
-        System.getProperty(AretePlugin.MARKDOWN_DOCS_DIR_PROPERTY)?.takeIf { it.isNotBlank() }?.let(::File)
-
-    private val module: String =
-        System.getProperty(AretePlugin.MARKDOWN_DOCS_MODULE_PROPERTY)?.takeIf { it.isNotBlank() } ?: ""
+class MarkdownWriter(
+    private val docsDir: File? = null,
+    private val module: String = ""
+) : SpecificationWriter {
 
     private val moduleDirName: String
         get() = module.removePrefix(":").replace(Regex("[^A-Za-z0-9._-]"), "_")
@@ -56,21 +51,50 @@ class MarkdownWriter : SpecificationWriter {
 
     override fun finishPlan(plan: SpecificationPlan) {
         val dir = docsDir ?: return
+        gcOrphanedSpecFiles(plan)
         val specs = plan.steps.filter { it.type == StepType.SPEC && !it.cumulatedState().isFailure }
         if (specs.isEmpty()) return
         val entries = specs.map {
             val file = fileName(it)
             IndexEntry(module, packageOf(it), classNameOf(it), it.displayName, if (moduleDirName.isBlank()) file else "$moduleDirName/$file")
         }
-        writeIndex(dir, mergeEntries(readIndex(dir), entries))
-        writeManifest(dir, specs)
+        writeIndex(dir, mergeEntries(dir, readIndex(dir), entries, plan))
+        writeManifest(dir, specs, plan)
         writeAgentsEntry(dir)
+    }
+
+    /**
+     * Deletes generated spec files in the current module's docs subfolder whose spec class was
+     * not discovered on the classpath (renamed/deleted classes). Liveness comes from unfiltered
+     * discovery, so `--tests`-filtered runs never delete other specs' files. Without a discovered
+     * set, nothing is deleted.
+     */
+    private fun gcOrphanedSpecFiles(plan: SpecificationPlan) {
+        val alive = plan.discoveredSpecClassNames
+        if (alive.isEmpty()) return
+        val dir = specDir() ?: return
+        if (!dir.isDirectory) return
+        dir.listFiles { f -> f.isFile && f.extension == "md" && f.name != "index.md" && f.name != "AGENTS.md" }
+            ?.forEach { file ->
+                val frontMatter = file.readText().takeIf { it.startsWith("---\n") }
+                    ?.substringAfter("---\n")?.substringBefore("\n---") ?: return@forEach
+                val pkg = Regex("^package:\\s*(.*)$", RegexOption.MULTILINE).find(frontMatter)?.groupValues?.get(1)?.trim().orEmpty()
+                val cls = Regex("^class:\\s*(.*)$", RegexOption.MULTILINE).find(frontMatter)?.groupValues?.get(1)?.trim().orEmpty()
+                if (cls.isBlank()) return@forEach
+                val fqn = if (pkg.isBlank()) cls else "$pkg.$cls"
+                val isAlive = alive.any {
+                    it == fqn ||
+                        (it.substringAfterLast('.') == cls && it.substringBeforeLast('.') == pkg) ||
+                        (it.substringAfterLast('$') == cls && it.substringBeforeLast('$').substringAfterLast('.') == pkg)
+                }
+                if (!isAlive) file.delete()
+            }
     }
 
     private fun SpecificationStep.fileNameOf(): String =
         if (moduleDirName.isBlank()) fileName(this) else "$moduleDirName/${fileName(this)}"
 
-    private fun writeManifest(dir: File, specs: List<SpecificationStep>) {
+    private fun writeManifest(dir: File, specs: List<SpecificationStep>, plan: SpecificationPlan) {
         val current = specs.map { spec ->
             ManifestEntry(
                 id = spec.uniqueHash,
@@ -89,7 +113,15 @@ class MarkdownWriter : SpecificationWriter {
                     .map { it.className },
             )
         }
-        val merged = (readManifest(dir) + current).distinctBy { it.id }
+        val previous = if (plan.discoveredSpecClassNames.isEmpty()) {
+            readManifest(dir)
+        } else {
+            val alive = plan.discoveredSpecClassNames
+            readManifest(dir).filter {
+                File(dir, it.path).isFile && (it.module != module || alive.any { a -> a.substringAfterLast('.') == it.className })
+            }
+        }
+        val merged = (previous + current).distinctBy { it.id }
         val content = buildString {
             append("{\n  \"specs\": [\n")
             merged.forEachIndexed { i, e ->
@@ -217,8 +249,19 @@ class MarkdownWriter : SpecificationWriter {
         }
     }
 
-    private fun mergeEntries(existing: List<IndexEntry>, current: List<IndexEntry>): List<IndexEntry> =
-        (existing.filter { e -> current.none { it.fileName == e.fileName } } + current)
+    private fun mergeEntries(
+        dir: File,
+        existing: List<IndexEntry>,
+        current: List<IndexEntry>,
+        plan: SpecificationPlan
+    ): List<IndexEntry> {
+        val keep = existing.filter { e ->
+            val alive = plan.discoveredSpecClassNames
+            current.none { it.fileName == e.fileName } &&
+                (alive.isEmpty() || (File(dir, e.fileName).isFile && (e.module != module || alive.any { a -> a.substringAfterLast('.') == e.className })))
+        }
+        return keep + current
+    }
 
     private data class IndexEntry(
         val module: String,
@@ -237,21 +280,19 @@ class MarkdownWriter : SpecificationWriter {
     internal fun render(spec: SpecificationStep): String {
         val out = StringBuilder()
         out.append(frontMatter(spec))
-        out.append("# ${spec.displayName}${anchor(spec)}\n")
+        out.append("# ${heading(spec)}${anchor(spec)}\n")
         renderToc(out, spec)
-        desc(spec)?.let { out.append("\n$it\n") }
         renderTags(out, spec)
         renderSeeAlso(out, spec)
         renderRefs(out, spec)
         spec.narrative?.let { renderNarrative(out, it) }
-        spec.steps.forEach { renderNode(out, it, 2) }
+        visibleChildren(spec).forEach { renderNode(out, it, 2) }
         return out.toString()
     }
 
     private fun renderNode(out: StringBuilder, step: SpecificationStep, depth: Int) {
         if (step.type.container) {
             val body = StringBuilder()
-            desc(step)?.let { body.append("\n$it\n") }
             renderTags(body, step)
             renderSeeAlso(body, step)
             renderRefs(body, step)
@@ -262,7 +303,7 @@ class MarkdownWriter : SpecificationWriter {
             }
             if (body.isBlank()) return
             val level = minOf(depth, 6)
-            out.append("\n${"#".repeat(level)} ${step.displayName}${anchor(step)}\n")
+            out.append("\n${"#".repeat(level)} ${heading(step)}${anchor(step)}\n")
             out.append(body)
         } else if (step.type == StepType.EXAMPLE_INSTANCE || step.type == StepType.EXAMPLE_GRID_INSTANCE) {
             out.append("- ${step.displayName}\n")
@@ -301,12 +342,6 @@ class MarkdownWriter : SpecificationWriter {
         }
     }
 
-    /** GitHub-style slug of a heading text, used for table-of-contents anchor links. */
-    private fun slug(text: String): String =
-        text.lowercase()
-            .replace(Regex("[^\\p{L}\\p{N}\\-_ ]"), "")
-            .trim()
-            .replace(Regex("\\s+"), "-")
 
     private fun hasContent(step: SpecificationStep): Boolean {
         if (step.type.container) {
@@ -320,12 +355,13 @@ class MarkdownWriter : SpecificationWriter {
     private fun sectionsOf(spec: SpecificationStep): List<SpecificationStep> =
         spec.flatFilter { !it.resultState.hidden }
             .filter { (it.type == StepType.FEATURE || it.type == StepType.SCENARIO) && hasContent(it) }
+            .sortedWith(compareBy<SpecificationStep> { orderKey(it) }.thenBy { it.displayName })
 
     private fun renderToc(out: StringBuilder, spec: SpecificationStep) {
         val sections = sectionsOf(spec)
         if (sections.size < 2) return
         out.append("\n## Contents\n")
-        sections.forEach { out.append("- [${it.displayName}](#${slug(it.displayName)})\n") }
+        sections.forEach { out.append("- [${heading(it)}](#${it.uniqueHash})\n") }
     }
 
     private fun frontMatter(spec: SpecificationStep): String {
@@ -380,7 +416,7 @@ class MarkdownWriter : SpecificationWriter {
     private fun visibleChildren(step: SpecificationStep): List<SpecificationStep> =
         step.steps.filter { !it.resultState.hidden }
             .sortedWith(compareBy<SpecificationStep> { orderKey(it) }
-                .thenBy { if (orderKey(it) == defaultOrderKey) it.displayName else "" })
+                .thenBy { it.displayName })
 
     private fun orderKey(step: SpecificationStep): OrderKey {
         val id = step.testId
@@ -399,16 +435,24 @@ class MarkdownWriter : SpecificationWriter {
         return defaultOrderKey
     }
 
-    /** The bold step keyword plus text; the keyword is not repeated when the text already starts with it. */
+    /**
+     * The bold step keyword plus text. The keyword is not repeated when the text already starts
+     * with it, and a leading "And" renders as its own keyword (`**And** ...`).
+     */
     private fun stepKeyword(step: SpecificationStep): String {
         val label = step.type.label
         val text = step.displayName
-        val body = if (text.take(label.length).equals(label, ignoreCase = true)) {
+        val andBody = if (text.length > 3 && text.take(3).equals("And", ignoreCase = true) && text[3].isWhitespace()) {
+            text.substring(3).trimStart()
+        } else {
+            null
+        }
+        val body = andBody ?: if (text.take(label.length).equals(label, ignoreCase = true)) {
             text.substring(label.length).trimStart()
         } else {
             text
         }
-        return "**$label** $body"
+        return "**${if (andBody != null) "And" else label}** $body"
     }
 
     private fun renderNarrative(out: StringBuilder, narrative: NarrativeSection) {
@@ -432,6 +476,9 @@ class MarkdownWriter : SpecificationWriter {
         step.refLinks.sorted().joinToString(", ") { r ->
             if (r.hasUrl) "[${r.label}](${r.url})" else r.label
         }
+
+    /** Heading text: an explicit annotation desc overrides the implicit display name. */
+    private fun heading(step: SpecificationStep): String = desc(step) ?: step.displayName
 
     private fun desc(step: SpecificationStep): String? = when (step.type) {
         StepType.SPEC -> step.testId.getAnnotation(Spec::class.java)?.desc

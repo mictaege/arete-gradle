@@ -119,12 +119,27 @@ class MarkdownWriterTest {
     }
 
     @Test
+    fun leadingAndRendersAsAndKeyword() {
+        val (plan, spec) = specPlan()
+        plan.add(SpecificationStep(plan, testId("g-2", "And some offers in the shopping cart", "scen-1", TestDescriptor.Type.TEST), StepType.GIVEN))
+        plan.add(SpecificationStep(plan, testId("w-2", "And check it out", "scen-1", TestDescriptor.Type.TEST), StepType.WHEN))
+
+        val markdown = MarkdownWriter().render(spec)
+
+        assertTrue(markdown.contains("- **Given** the customer pays by card"), markdown)
+        assertTrue(markdown.contains("- **And** some offers in the shopping cart"), markdown)
+        assertTrue(markdown.contains("- **And** check it out"), markdown)
+        assertFalse(markdown.contains("**Given** And"), markdown)
+        assertFalse(markdown.contains("**When** And"), markdown)
+    }
+
+    @Test
     fun rendersStructureNarrativeAndRefs() {
         val (_, spec) = specPlan()
 
         val markdown = MarkdownWriter().render(spec)
 
-        assertTrue(markdown.contains("# Payment Spec"), markdown)
+        assertTrue(markdown.contains("# Payment specification"), markdown)
         assertTrue(markdown.contains("Payment specification"), markdown)
         assertTrue(markdown.contains("## Pay by card"), markdown)
         assertTrue(markdown.contains("Pay by card"), markdown)
@@ -197,15 +212,11 @@ class MarkdownWriterTest {
     @Test
     fun writeSpecWritesOneFilePerSpecOnlyWhenDirConfigured() {
         val (_, spec) = specPlan()
-        System.setProperty(AretePlugin.MARKDOWN_DOCS_DIR_PROPERTY, File(tempDir, "docs/specs").absolutePath)
-        try {
-            MarkdownWriter().writeSpec(spec)
-            val file = File(tempDir, "docs/specs/PaymentSpec-${spec.uniqueHash.takeLast(8)}.md")
-            assertTrue(file.exists(), "expected ${file.absolutePath} to exist")
-            assertTrue(file.readText().contains("# Payment Spec"))
-        } finally {
-            System.clearProperty(AretePlugin.MARKDOWN_DOCS_DIR_PROPERTY)
-        }
+        val docsDir = File(tempDir, "docs/specs")
+        MarkdownWriter(docsDir).writeSpec(spec)
+        val file = File(docsDir, "PaymentSpec-${spec.uniqueHash.takeLast(8)}.md")
+        assertTrue(file.exists(), "expected ${file.absolutePath} to exist")
+        assertTrue(file.readText().contains("# Payment specification"))
 
         MarkdownWriter().writeSpec(spec)
         assertEquals(1, tempDir.walkTopDown().filter { it.extension == "md" }.count())
@@ -214,54 +225,46 @@ class MarkdownWriterTest {
     @Test
     fun writeSpecSkipsWhitespaceOnlyChanges() {
         val (plan, spec) = specPlan()
-        System.setProperty(AretePlugin.MARKDOWN_DOCS_DIR_PROPERTY, File(tempDir, "docs/specs").absolutePath)
-        try {
-            val writer = MarkdownWriter()
+        run {
+            val writer = MarkdownWriter(File(tempDir, "docs/specs"))
             writer.writeSpec(spec)
             val file = File(tempDir, "docs/specs/PaymentSpec-${spec.uniqueHash.takeLast(8)}.md")
             val firstContent = file.readText()
 
-            file.writeText(firstContent.replace("# Payment Spec", "#  Payment   Spec"))
+            file.writeText(firstContent.replace("# Payment specification", "#  Payment   specification"))
             writer.writeSpec(spec)
-            assertTrue(file.readText().contains("#  Payment   Spec"), "whitespace-only change must not be written")
+            assertTrue(file.readText().contains("#  Payment   specification"), "whitespace-only change must not be written")
 
             plan.add(SpecificationStep(plan, testId("t-2", "the payment is refunded", "scen-1", TestDescriptor.Type.TEST), StepType.THEN))
             writer.writeSpec(spec)
             assertTrue(file.readText().contains("- **Then** the payment is refunded"), "structural change must be written")
-        } finally {
-            System.clearProperty(AretePlugin.MARKDOWN_DOCS_DIR_PROPERTY)
         }
     }
 
     @Test
     fun sameNamedSpecClassesGetUniqueFiles() {
-        System.setProperty(AretePlugin.MARKDOWN_DOCS_DIR_PROPERTY, File(tempDir, "docs/specs").absolutePath)
-        try {
+        run {
             val plan = SpecificationPlan()
-            val writer = MarkdownWriter()
+            val writer = MarkdownWriter(File(tempDir, "docs/specs"))
             writer.writeSpec(SpecificationStep(plan, testId("s1", "Same Name Spec", null, TestDescriptor.Type.CONTAINER, ClassSource.from(ScopeA.SameNameSpec::class.java)), StepType.SPEC))
             writer.writeSpec(SpecificationStep(plan, testId("s2", "Same Name Spec", null, TestDescriptor.Type.CONTAINER, ClassSource.from(ScopeB.SameNameSpec::class.java)), StepType.SPEC))
 
             val files = File(tempDir, "docs/specs").listFiles { f -> f.extension == "md" }!!.toList()
             assertEquals(2, files.size)
             assertTrue(files.all { it.name.startsWith("SameNameSpec-") && it.name.endsWith(".md") }, files.toString())
-        } finally {
-            System.clearProperty(AretePlugin.MARKDOWN_DOCS_DIR_PROPERTY)
         }
     }
 
     @Test
     fun finishPlanWritesMergedIndexAcrossRuns() {
-        System.setProperty(AretePlugin.MARKDOWN_DOCS_DIR_PROPERTY, File(tempDir, "docs/specs").absolutePath)
-        try {
-            System.setProperty(AretePlugin.MARKDOWN_DOCS_MODULE_PROPERTY, ":java-specs")
+        run {
+            val docsDir = File(tempDir, "docs/specs")
             val (plan1, spec1) = specPlan()
-            MarkdownWriter().finishPlan(plan1)
+            MarkdownWriter(docsDir, ":java-specs").finishPlan(plan1)
 
-            System.setProperty(AretePlugin.MARKDOWN_DOCS_MODULE_PROPERTY, ":kotlin-specs")
             val plan2 = SpecificationPlan()
             plan2.add(SpecificationStep(plan2, testId("s9", "Kotlin Spec", null, TestDescriptor.Type.CONTAINER, ClassSource.from(ScopeA.SameNameSpec::class.java)), StepType.SPEC))
-            MarkdownWriter().finishPlan(plan2)
+            MarkdownWriter(docsDir, ":kotlin-specs").finishPlan(plan2)
 
             val index = File(tempDir, "docs/specs/index.md").readText()
             assertTrue(index.contains("# Specifications"), index)
@@ -271,18 +274,14 @@ class MarkdownWriterTest {
             assertTrue(index.contains("- [Payment Spec](java-specs/PaymentSpec-${spec1.uniqueHash.takeLast(8)}.md)"), index)
             assertTrue(index.contains("- [Kotlin Spec](kotlin-specs/SameNameSpec-"), index)
             assertTrue(index.contains("### ${MarkdownWriterTest::class.java.`package`.name}"), index)
-        } finally {
-            System.clearProperty(AretePlugin.MARKDOWN_DOCS_DIR_PROPERTY)
-            System.clearProperty(AretePlugin.MARKDOWN_DOCS_MODULE_PROPERTY)
         }
     }
 
     @Test
     fun failedOrAbortedSpecsAreNotWritten() {
-        System.setProperty(AretePlugin.MARKDOWN_DOCS_DIR_PROPERTY, File(tempDir, "docs/specs").absolutePath)
-        try {
+        run {
             val (plan, spec) = specPlan()
-            val writer = MarkdownWriter()
+            val writer = MarkdownWriter(File(tempDir, "docs/specs"))
             fun setResult(result: TestExecutionResult) {
                 spec.testResult = result
                 spec.flatFilter { true }.forEach { it.testResult = result }
@@ -298,15 +297,12 @@ class MarkdownWriterTest {
             setResult(TestExecutionResult.successful())
             writer.writeSpec(spec)
             assertEquals(1, File(tempDir, "docs/specs").listFiles { f -> f.extension == "md" }!!.size, "successful spec must be written")
-        } finally {
-            System.clearProperty(AretePlugin.MARKDOWN_DOCS_DIR_PROPERTY)
         }
     }
 
     @Test
-    fun writerIsRegisteredOnlyWhenDocsDirPropertyIsSet() {
-        assertTrue(SpecificationWriter.buildWriters(null).none { it is MarkdownWriter })
-        assertTrue(SpecificationWriter.buildWriters(tempDir.absolutePath).any { it is MarkdownWriter })
+    fun markdownWriterIsNotPartOfTheTestRunWriters() {
+        assertTrue(SpecificationWriter.allWriter.none { it is MarkdownWriter })
     }
 
     private fun variableJourneyPlan(): Pair<SpecificationPlan, SpecificationStep> {
@@ -372,21 +368,17 @@ class MarkdownWriterTest {
 
     @Test
     fun agentsMdIsWrittenOnceAndNeverOverwritten() {
-        System.setProperty(AretePlugin.MARKDOWN_DOCS_DIR_PROPERTY, File(tempDir, "docs/specs").absolutePath)
-        try {
-            val (plan, _) = specPlan()
-            MarkdownWriter().finishPlan(plan)
+        val (plan, _) = specPlan()
+        val writer = MarkdownWriter(File(tempDir, "docs/specs"))
+        writer.finishPlan(plan)
 
-            val agentsFile = File(tempDir, "docs/specs/AGENTS.md")
-            assertTrue(agentsFile.exists(), "AGENTS.md must be created on first run")
-            assertTrue(agentsFile.readText().contains("specs.json"), agentsFile.readText())
+        val agentsFile = File(tempDir, "docs/specs/AGENTS.md")
+        assertTrue(agentsFile.exists(), "AGENTS.md must be created on first run")
+        assertTrue(agentsFile.readText().contains("specs.json"), agentsFile.readText())
 
-            agentsFile.writeText("# Custom user content\n")
-            MarkdownWriter().finishPlan(plan)
-            assertEquals("# Custom user content\n", agentsFile.readText(), "existing AGENTS.md must not be overwritten")
-        } finally {
-            System.clearProperty(AretePlugin.MARKDOWN_DOCS_DIR_PROPERTY)
-        }
+        agentsFile.writeText("# Custom user content\n")
+        writer.finishPlan(plan)
+        assertEquals("# Custom user content\n", agentsFile.readText(), "existing AGENTS.md must not be overwritten")
     }
 
     @Test
@@ -405,5 +397,58 @@ class MarkdownWriterTest {
                 sectionA.indexOf("When step A") < sectionA.indexOf("Then common"),
             "steps must be ordered by step order:\n$sectionA"
         )
+    }
+
+    private fun frontMatter(pkg: String, cls: String) = """
+        ---
+        id: hash-$cls
+        module: :sample
+        package: $pkg
+        class: $cls
+        tags: []
+        refs: []
+        seeAlso: []
+        ---
+        # $cls
+    """.trimIndent() + "\n"
+
+    private fun manifestEntry(path: String, pkg: String, cls: String) =
+        """{"id": "hash-$cls", "path": "$path", "name": "$cls", "module": ":sample", "package": "$pkg", "class": "$cls", "tags": [], "refs": [], "seeAlso": []}"""
+
+    @Test
+    fun finishPlanDeletesOrphanedSpecFilesAndRebuildsManifestAndIndex() {
+        val writer = MarkdownWriter(tempDir, ":sample")
+        run {
+            val moduleDir = File(tempDir, "sample").apply { mkdirs() }
+            File(moduleDir, "AliveSpec-aaa.md").writeText(frontMatter("com.example", "AliveSpec"))
+            File(moduleDir, "GoneSpec-bbb.md").writeText(frontMatter("com.example", "GoneSpec"))
+            File(tempDir, "specs.json").writeText(
+                "{\n  \"specs\": [\n    " + manifestEntry("sample/AliveSpec-aaa.md", "com.example", "AliveSpec") +
+                    ",\n    " + manifestEntry("sample/GoneSpec-bbb.md", "com.example", "GoneSpec") + "\n  ]\n}\n"
+            )
+
+            val (plan, _) = specPlan()
+            plan.discoveredSpecClassNames = setOf("com.example.AliveSpec", PaymentSpec::class.java.name)
+            writer.finishPlan(plan)
+
+            assertTrue(File(moduleDir, "AliveSpec-aaa.md").isFile)
+            assertFalse(File(moduleDir, "GoneSpec-bbb.md").exists())
+            val manifest = File(tempDir, "specs.json").readText()
+            assertTrue(manifest.contains("AliveSpec"), manifest)
+            assertFalse(manifest.contains("GoneSpec"), manifest)
+            val index = File(tempDir, "index.md").readText()
+            assertFalse(index.contains("GoneSpec"), index)
+        }
+    }
+
+    @Test
+    fun finishPlanWithoutDiscoveredClassesDeletesNothing() {
+        val moduleDir = File(tempDir, "sample").apply { mkdirs() }
+        File(moduleDir, "SomeSpec-ccc.md").writeText(frontMatter("com.example", "SomeSpec"))
+
+        val (plan, _) = specPlan()
+        MarkdownWriter(tempDir, ":sample").finishPlan(plan)
+
+        assertTrue(File(moduleDir, "SomeSpec-ccc.md").isFile)
     }
 }

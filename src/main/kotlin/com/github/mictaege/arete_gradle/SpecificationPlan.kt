@@ -32,6 +32,28 @@ enum class StepType(val container: Boolean, val label: String) {
     EXAMPLE_GRID_INSTANCE(false, "Example grid instance")
 }
 
+/** Maps a [TestIdentifier] to its [StepType], or null when it is not an arete node. */
+internal fun stepTypeFor(testId: TestIdentifier): StepType? = when {
+    testId.isAnnotated(Spec::class.java) -> StepType.SPEC
+    testId.isAnnotated(Feature::class.java) -> StepType.FEATURE
+    testId.isAnnotated(Journey::class.java) -> StepType.JOURNEY
+    testId.isAnnotated(VariableJourney::class.java) -> StepType.JOURNEY
+    testId.isAnnotated(Step::class.java) -> StepType.STEP
+    testId.isAnnotated(Scenario::class.java) -> StepType.SCENARIO
+    testId.isAnnotated(Given::class.java) -> StepType.GIVEN
+    testId.isAnnotated(When::class.java) -> StepType.WHEN
+    testId.isAnnotated(Then::class.java) -> StepType.THEN
+    testId.isAnnotated(Describe::class.java) -> StepType.DESCRIBE
+    testId.isAnnotated(ItShould::class.java) -> StepType.IT_SHOULD
+    testId.isAnnotated(Examples::class.java) && testId.isContainer -> StepType.EXAMPLE_CONTAINER
+    testId.isAnnotated(Examples::class.java) && !testId.isContainer -> StepType.EXAMPLE_INSTANCE
+    testId.isAnnotated(ExampleGrid::class.java) && testId.isContainer -> StepType.EXAMPLE_GRID_CONTAINER
+    testId.isAnnotated(ExampleGrid::class.java) && !testId.isContainer -> StepType.EXAMPLE_GRID_INSTANCE
+    testId.isAnnotated(ExampleCsv::class.java) && testId.isContainer -> StepType.EXAMPLE_GRID_CONTAINER
+    testId.isAnnotated(ExampleCsv::class.java) && !testId.isContainer -> StepType.EXAMPLE_GRID_INSTANCE
+    else -> null
+}
+
 enum class ResultState(val sign: String) {
     FAILED("[x]"), ABORTED("[*]"), IGNORED("[/]"), HIDDEN("[#]"), SUCCESSFUL("[+]");
 
@@ -95,8 +117,21 @@ abstract class SpecificationNode {
 
 data class DynamicAttachment(val name: String, val path: Path)
 
-class SpecificationPlan: SpecificationNode() {
-    private val allWriter = SpecificationWriter.allWriter
+class SpecificationPlan(
+    private val writers: List<SpecificationWriter> = SpecificationWriter.allWriter
+): SpecificationNode() {
+    /**
+     * Binary names of all spec classes discovered on the classpath (unfiltered discovery).
+     * Set before [finishPlan]; writers use it as the liveness set for garbage collection.
+     * Empty means "unknown" — no garbage collection is performed in that case.
+     */
+    var discoveredSpecClassNames: Set<String> = emptySet()
+
+    /**
+     * True for discovery-only runs (generateMarkdownDocs): steps have no execution result, but
+     * they must still render — they are documented as structure, not as hidden.
+     */
+    var dryRun: Boolean = false
     private val screenshotFiles = mutableMapOf<String, Path>()
     private val attachmentFiles = mutableMapOf<String, MutableList<DynamicAttachment>>()
     private val narrativeAttachmentFiles = mutableMapOf<String, MutableList<DynamicAttachment>>()
@@ -162,7 +197,12 @@ class SpecificationPlan: SpecificationNode() {
     }
 
     fun finishPlan() {
-        allWriter.forEach { it.finishPlan(this)}
+        writers.forEach { it.finishPlan(this)}
+    }
+
+    /** Writes every spec node through the registered writers (used by discovery-only runs). */
+    fun writeSpecs() {
+        steps.filter { it.type == StepType.SPEC }.forEach { s -> writers.forEach { it.writeSpec(s) } }
     }
 
     fun specsOrderedByPrio(): List<SpecificationStep> {
@@ -233,7 +273,7 @@ class SpecificationPlan: SpecificationNode() {
     private fun writeIfSpec(testId: TestIdentifier) {
         if (testId.isAnnotated(Spec::class.java)) {
             findFirst { it.uniqueId == testId.uniqueId }
-                ?.apply { allWriter.forEach { it.writeSpec(this) } }
+                ?.apply { writers.forEach { it.writeSpec(this) } }
         }
     }
 
@@ -315,7 +355,7 @@ class SpecificationStep(
             Status.SUCCESSFUL -> ResultState.SUCCESSFUL
             Status.ABORTED -> ResultState.ABORTED
             Status.FAILED -> ResultState.FAILED
-            null -> if (hiddenIfDisabled) ResultState.HIDDEN else ResultState.IGNORED
+            null -> if (hiddenIfDisabled && !plan.dryRun) ResultState.HIDDEN else ResultState.IGNORED
         }
     val errorMsg: String
         get() = testResult?.throwable?.map { t -> t.localizedMessage }?.map { m -> m.trim() }?.orElse("") ?: ""

@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
@@ -317,4 +318,25 @@ class HistoryStoreTest {
         timestamp: Instant,
         maxAge: Int = 10
     ) = HistoryConfig(directory, runId, timestamp, maxAge)
+
+    @Test
+    fun pruneMissingClassesDeletesOnlyUndiscoveredSpecDirsAndKeepsLegacy() {
+        val dir = tempDir.toFile()
+        val ts = Instant.parse("2026-10-23T10:00:00Z")
+        HistoryStore(config(dir, "r1", ts)).save("hashAlive", listOf(leaf("s1", 0)), "Alive", "com.example.AliveSpec")
+        HistoryStore(config(dir, "r2", ts)).save("hashGone", listOf(leaf("s2", 0)), "Gone", "com.example.GoneSpec")
+        HistoryStore(config(dir, "r3", ts)).save("hashLegacy", listOf(leaf("s3", 0)), "Legacy")
+
+        val store = HistoryStore(config(dir, "reader", ts))
+        store.pruneMissingClasses(emptySet())
+        assertTrue(File(dir, "hashAlive").isDirectory)
+        assertTrue(File(dir, "hashGone").isDirectory)
+        assertTrue(File(dir, "hashLegacy").isDirectory)
+
+        store.pruneMissingClasses(setOf("com.example.AliveSpec"))
+        assertTrue(File(dir, "hashAlive").isDirectory)
+        assertFalse(File(dir, "hashGone").exists())
+        assertTrue(File(dir, "hashLegacy").isDirectory)
+    }
+
 }

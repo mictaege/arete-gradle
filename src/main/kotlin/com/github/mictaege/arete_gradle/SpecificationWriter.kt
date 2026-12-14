@@ -6,13 +6,9 @@ interface SpecificationWriter {
     fun finishPlan(plan: SpecificationPlan)
 
     companion object {
-        val allWriter: List<SpecificationWriter> =
-            buildWriters(System.getProperty(AretePlugin.MARKDOWN_DOCS_DIR_PROPERTY))
-
-        fun buildWriters(markdownDocsDirProperty: String?): List<SpecificationWriter> = listOfNotNull(
+        val allWriter: List<SpecificationWriter> = listOf(
             ConsoleWriter(),
-            HtmlWriter(),
-            if (markdownDocsDirProperty != null) MarkdownWriter() else null
+            HtmlWriter()
         )
     }
 

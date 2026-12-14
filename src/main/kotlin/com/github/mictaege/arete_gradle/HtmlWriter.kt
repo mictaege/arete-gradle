@@ -40,7 +40,7 @@ class HtmlWriter: SpecificationWriter {
         historyStore?.let { loadHistory(step, step.uniqueHash, it) }
         copyResources(step)
         writeHtmlFile("/spec.ftlh", mapOf("step" to step, "colorScheme" to AreteColorSchemeProvider.colorScheme), File(BuildDir.specsDir, "${step.uniqueHash}.html"))
-        historyStore?.save(step.uniqueHash, historyRecords(step), step.displayName)
+        historyStore?.save(step.uniqueHash, historyRecords(step), step.displayName, step.testClass?.name ?: "")
         deleteOriginalScreenshots(step)
         deleteOriginalAttachments(step)
         deleteOriginalNarrativeAttachments(step)
@@ -169,6 +169,7 @@ class HtmlWriter: SpecificationWriter {
         writeHtmlFile("/tags.ftlh", mapOf("plan" to plan, "colorScheme" to AreteColorSchemeProvider.colorScheme), File(BuildDir.taskDir, "tags.html"))
         writeHtmlFile("/references.ftlh", mapOf("plan" to plan, "colorScheme" to AreteColorSchemeProvider.colorScheme), File(BuildDir.taskDir, "references.html"))
         val historyStore = HistoryConfig.fromSystemProperties()?.let(::HistoryStore)
+        historyStore?.pruneMissingClasses(plan.discoveredSpecClassNames)
         val overview = historyStore?.overview(File(BuildDir.specsDir, "history")) ?: HistoryOverview(emptyList())
         writeHtmlFile(
             "/history.ftlh",

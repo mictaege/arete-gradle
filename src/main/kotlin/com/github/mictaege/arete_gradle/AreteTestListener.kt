@@ -19,42 +19,7 @@ class AreteTestListener: TestExecutionListener {
     }
 
     override fun executionStarted(testId: TestIdentifier) {
-        when {
-            testId.isAnnotated(Spec::class.java)
-                -> specPlan.add(SpecificationStep(specPlan, testId, StepType.SPEC))
-            testId.isAnnotated(Feature::class.java)
-                -> specPlan.add(SpecificationStep(specPlan, testId, StepType.FEATURE))
-            testId.isAnnotated(Journey::class.java)
-                -> specPlan.add(SpecificationStep(specPlan, testId, StepType.JOURNEY))
-            testId.isAnnotated(VariableJourney::class.java)
-                -> specPlan.add(SpecificationStep(specPlan, testId, StepType.JOURNEY))
-            testId.isAnnotated(Step::class.java)
-                -> specPlan.add(SpecificationStep(specPlan, testId, StepType.STEP))
-            testId.isAnnotated(Scenario::class.java)
-                -> specPlan.add(SpecificationStep(specPlan, testId, StepType.SCENARIO))
-            testId.isAnnotated(Given::class.java)
-                -> specPlan.add(SpecificationStep(specPlan, testId, StepType.GIVEN))
-            testId.isAnnotated(When::class.java)
-                -> specPlan.add(SpecificationStep(specPlan, testId, StepType.WHEN))
-            testId.isAnnotated(Then::class.java)
-                -> specPlan.add(SpecificationStep(specPlan, testId, StepType.THEN))
-            testId.isAnnotated(Describe::class.java)
-                -> specPlan.add(SpecificationStep(specPlan, testId, StepType.DESCRIBE))
-            testId.isAnnotated(ItShould::class.java)
-                -> specPlan.add(SpecificationStep(specPlan, testId, StepType.IT_SHOULD))
-            testId.isAnnotated(Examples::class.java) && testId.isContainer
-                -> specPlan.add(SpecificationStep(specPlan, testId, StepType.EXAMPLE_CONTAINER))
-            testId.isAnnotated(Examples::class.java) && !testId.isContainer
-                -> specPlan.add(SpecificationStep(specPlan, testId, StepType.EXAMPLE_INSTANCE))
-            testId.isAnnotated(ExampleGrid::class.java) && testId.isContainer
-                -> specPlan.add(SpecificationStep(specPlan, testId, StepType.EXAMPLE_GRID_CONTAINER))
-            testId.isAnnotated(ExampleGrid::class.java) && !testId.isContainer
-                -> specPlan.add(SpecificationStep(specPlan, testId, StepType.EXAMPLE_GRID_INSTANCE))
-            testId.isAnnotated(ExampleCsv::class.java) && testId.isContainer
-                -> specPlan.add(SpecificationStep(specPlan, testId, StepType.EXAMPLE_GRID_CONTAINER))
-            testId.isAnnotated(ExampleCsv::class.java) && !testId.isContainer
-                -> specPlan.add(SpecificationStep(specPlan, testId, StepType.EXAMPLE_GRID_INSTANCE))
-        }
+        stepTypeFor(testId)?.let { specPlan.add(SpecificationStep(specPlan, testId, it)) }
     }
 
     override fun executionSkipped(testId: TestIdentifier, reason: String) {
@@ -66,6 +31,8 @@ class AreteTestListener: TestExecutionListener {
     }
 
     override fun testPlanExecutionFinished(testPlan: TestPlan) {
+        specPlan.discoveredSpecClassNames =
+            runCatching { SpecDiscovery.discover().specClassNames }.getOrDefault(emptySet())
         specPlan.finishPlan()
     }
 
