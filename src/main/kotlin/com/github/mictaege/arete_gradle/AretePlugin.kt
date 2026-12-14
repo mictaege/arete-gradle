@@ -16,8 +16,6 @@ class AretePlugin: Plugin<Project> {
         const val CAPTURE_STDOUT_PROPERTY = "junit.platform.output.capture.stdout"
         const val CAPTURE_STDERR_PROPERTY = "junit.platform.output.capture.stderr"
         const val CAPTURE_MAX_BUFFER_PROPERTY = "junit.platform.output.capture.maxBuffer"
-        const val MARKDOWN_DOCS_DIR_PROPERTY = "io.github.mictaege.arete_gradle.markdownDocsDir"
-        const val MARKDOWN_DOCS_MODULE_PROPERTY = "io.github.mictaege.arete_gradle.markdownDocsModule"
     }
 
     override fun apply(project: Project) {
@@ -37,12 +35,6 @@ class AretePlugin: Plugin<Project> {
                 testTask.systemProperties[CAPTURE_STDOUT_PROPERTY] = "${extension.captureStdout}"
                 testTask.systemProperties[CAPTURE_STDERR_PROPERTY] = "${extension.captureStderr}"
                 testTask.systemProperties[CAPTURE_MAX_BUFFER_PROPERTY] = "${extension.captureMaxBuffer}"
-                if (extension.markdownDocs) {
-                    val docsDir = extension.markdownDocsDir ?: File(project.rootDir, "docs/specs")
-                    testTask.systemProperties[MARKDOWN_DOCS_DIR_PROPERTY] = docsDir.absolutePath
-                    testTask.systemProperties[MARKDOWN_DOCS_MODULE_PROPERTY] = project.path
-                }
-
                 val runTimestamp = Instant.now()
                 val runId = HistoryConfig.newRunId(runTimestamp)
                 if (extension.historyEnabled) {
@@ -69,6 +61,21 @@ class AretePlugin: Plugin<Project> {
                 testTask.systemProperties[AreteColorSchemeProvider.ARETE_PLANTUML_THEME] = scheme.arete_plantuml_theme
             })
         })
+        val docsTask = project.tasks.register("generateMarkdownDocs", GenerateMarkdownDocsTask::class.java) { task ->
+            task.group = "arete"
+            task.description = "Generates the arete Markdown living documentation from test-plan discovery without executing tests."
+            task.docsDirPath = (extension.markdownDocsDir ?: File(project.rootDir, "docs/specs")).absolutePath
+            task.module = project.path
+        }
+        project.afterEvaluate {
+            // Union of ALL Test task classpaths: specs may live in different source sets wired to
+            // different Test tasks, and GC must see every spec class or it would delete their
+            // docs/history as "not discovered".
+            val testTasks = project.tasks.withType(Test::class.java).toList()
+            if (testTasks.isNotEmpty()) {
+                docsTask.get().discoveryClasspath = project.files(testTasks.map { it.classpath })
+            }
+        }
         project.tasks.register("cleanAreteHistory") { task ->
             task.group = "arete"
             task.description = "Deletes the stored Arete test history for this project."
@@ -88,7 +95,6 @@ open class AreteExtension {
     var historyEnabled = true
     var historyMaxAge = HistoryConfig.DEFAULT_MAX_AGE
     var historyDir: File? = null
-    var markdownDocs = false
     var markdownDocsDir: File? = null
 }
 

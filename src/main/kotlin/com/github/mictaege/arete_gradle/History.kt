@@ -167,7 +167,12 @@ private fun ResultState.historyWeight(): Int = when (this) {
 }
 
 class HistoryStore(private val config: HistoryConfig) {
-    fun save(specHash: String, records: List<HistoryRecord>, specDisplayName: String = specHash) {
+    fun save(
+        specHash: String,
+        records: List<HistoryRecord>,
+        specDisplayName: String = specHash,
+        specClassName: String = ""
+    ) {
         val specDirectory = config.directory.toPath().resolve(specHash)
         withLock(specDirectory) {
             val targetDirectory = specDirectory.resolve(config.runId)
@@ -175,7 +180,7 @@ class HistoryStore(private val config: HistoryConfig) {
 
             val temporaryDirectory = Files.createTempDirectory(specDirectory, ".tmp-${config.runId}-")
             try {
-                writeRun(temporaryDirectory, records, specDisplayName)
+                writeRun(temporaryDirectory, records, specDisplayName, specClassName)
                 try {
                     Files.move(temporaryDirectory, targetDirectory, ATOMIC_MOVE)
                 } catch (_: AtomicMoveNotSupportedException) {
@@ -309,11 +314,47 @@ class HistoryStore(private val config: HistoryConfig) {
         return StoredStepMetadata(displayName, type, index, parents)
     }
 
-    private fun writeRun(directory: Path, records: List<HistoryRecord>, specDisplayName: String) {
+    /**
+     * Deletes whole spec directories whose stored spec class is not in [aliveSpecClassNames]
+     * (binary names from unfiltered discovery). Directories whose runs carry no `specClassName`
+     * (legacy) are never pruned. An empty [aliveSpecClassNames] set prunes nothing.
+     */
+    fun pruneMissingClasses(aliveSpecClassNames: Set<String>) {
+        if (aliveSpecClassNames.isEmpty()) return
+        val historyDirectory = config.directory.toPath()
+        if (!Files.isDirectory(historyDirectory)) return
+        val specDirectories = try {
+            Files.list(historyDirectory).use { paths ->
+                paths.filter { Files.isDirectory(it) && !it.fileName.toString().startsWith(".") }.toList()
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+        specDirectories.forEach { specDirectory ->
+            withLock(specDirectory) {
+                val className = readRuns(specDirectory, includeStepsProperties = false)
+                    .firstOrNull()
+                    ?.runProperties
+                    ?.getProperty("specClassName")
+                    ?.takeIf { it.isNotBlank() }
+                if (className != null && className !in aliveSpecClassNames) {
+                    specDirectory.toFile().deleteRecursively()
+                }
+            }
+        }
+    }
+
+    private fun writeRun(
+        directory: Path,
+        records: List<HistoryRecord>,
+        specDisplayName: String,
+        specClassName: String
+    ) {
         val runProperties = Properties().apply {
             setProperty("runId", config.runId)
             setProperty("timestamp", config.timestamp.toString())
             setProperty("specDisplayName", specDisplayName)
+            if (specClassName.isNotBlank()) setProperty("specClassName", specClassName)
         }
         writeProperties(directory.resolve("run.properties"), runProperties)
 
